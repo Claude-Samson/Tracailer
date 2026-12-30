@@ -13,6 +13,7 @@ find_package(yaml-cpp REQUIRED)
 add_library(truck_dynamic_minco_core STATIC
   src/common/parameter_loader.cpp
   src/hitch/hitch_kinematics.cpp
+  src/vehicle_model/planar_4dof_dynamics.cpp
 )
 
 add_library(truck_dynamic_minco::core ALIAS truck_dynamic_minco_core)
@@ -67,6 +68,24 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
     tests/hitch_eval_cli.cpp
   )
   target_link_libraries(hitch_eval_cli
+    PRIVATE
+      truck_dynamic_minco::core
+  )
+
+  add_executable(test_planar_4dof_dynamics
+    tests/test_planar_4dof_dynamics.cpp
+  )
+  target_link_libraries(test_planar_4dof_dynamics
+    PRIVATE
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+  )
+  add_test(NAME test_planar_4dof_dynamics COMMAND test_planar_4dof_dynamics)
+
+  add_executable(dynamics_eval_cli
+    tests/dynamics_eval_cli.cpp
+  )
+  target_link_libraries(dynamics_eval_cli
     PRIVATE
       truck_dynamic_minco::core
   )
