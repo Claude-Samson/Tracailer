@@ -19,8 +19,28 @@ add_library(truck_dynamic_minco_core STATIC
   src/vehicle_model/planar_4dof_dynamics.cpp
   src/vehicle_model/articulated_truck_model.cpp
 )
+set_target_properties(truck_dynamic_minco_core PROPERTIES
+  POSITION_INDEPENDENT_CODE ON
+)
 
 add_library(truck_dynamic_minco::core ALIAS truck_dynamic_minco_core)
+
+add_library(truck_dynamic_minco_capi SHARED
+  src/interfaces/c_api.cpp
+)
+target_link_libraries(truck_dynamic_minco_capi
+  PRIVATE
+    truck_dynamic_minco::core
+)
+
+add_executable(replay_eval_cli
+  tools/replay_eval_cli.cpp
+)
+target_link_libraries(replay_eval_cli
+  PRIVATE
+    truck_dynamic_minco_capi
+    truck_dynamic_minco::core
+)
 
 target_include_directories(truck_dynamic_minco_core
   PUBLIC
@@ -111,4 +131,15 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
     PRIVATE
       truck_dynamic_minco::core
   )
+
+  add_executable(test_c_api_and_replay
+    tests/test_c_api_and_replay.cpp
+  )
+  target_link_libraries(test_c_api_and_replay
+    PRIVATE
+      truck_dynamic_minco_capi
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+  )
+  add_test(NAME test_c_api_and_replay COMMAND test_c_api_and_replay)
 endif()
