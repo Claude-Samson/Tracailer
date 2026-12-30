@@ -1,0 +1,109 @@
+# Frozen Vehicle Parameter Schema (v1) — Single-Articulated Heavy Truck
+# Aligns with docs/truck_dynamic_minco/06_PARAMETER_IDENTIFICATION.md.
+# All physical values MUST use SI units (m, kg, s, rad, N, N/rad, kg*m^2).
+# The C++ loader strictly rejects any field left as REQUIRED or missing.
+
+schema_version: 1
+vehicle_id: REQUIRED
+parameter_set_id: REQUIRED
+valid_from: REQUIRED
+source_revision: REQUIRED
+payload_condition: REQUIRED  # e.g. unloaded | nominal_loaded | max_gross_loaded
+
+geometry:
+  tractor_cg_to_hitch_m: REQUIRED          # l_h > 0 (fifth wheel at x = -l_h in tractor CG frame)
+  trailer_cg_to_hitch_m: REQUIRED          # l_t > 0 (fifth wheel at x = +l_t in trailer CG frame)
+  tractor_wheelbase_m: REQUIRED            # Must match tractor_front_axle_x_m - tractor_drive_axle_x_m
+  tractor_front_axle_x_m: REQUIRED         # > 0, forward of tractor CG
+  tractor_drive_axle_x_m: REQUIRED         # < 0, rearward of tractor CG
+  trailer_axle_group_x_m: REQUIRED         # < 0, rearward of trailer CG
+  tractor_width_m: REQUIRED
+  tractor_front_overhang_m: REQUIRED
+  tractor_rear_overhang_m: REQUIRED
+  trailer_length_m: REQUIRED
+  trailer_width_m: REQUIRED
+
+  tractor_front_axle:
+    name: tractor_front
+    x_in_body_m: REQUIRED
+    y_in_body_m: 0.0
+    track_width_m: REQUIRED
+    tire_radius_m: REQUIRED
+    static_normal_load_n: REQUIRED
+
+  tractor_drive_axle_group:
+    name: tractor_drive_group
+    x_in_body_m: REQUIRED
+    y_in_body_m: 0.0
+    track_width_m: REQUIRED
+    tire_radius_m: REQUIRED
+    static_normal_load_n: REQUIRED
+
+  trailer_axle_group:
+    name: trailer_axle_group
+    x_in_body_m: REQUIRED
+    y_in_body_m: 0.0
+    track_width_m: REQUIRED
+    tire_radius_m: REQUIRED
+    static_normal_load_n: REQUIRED
+
+  # CCW vertices [x, y] in respective CG body frame (+x forward, +y left)
+  tractor_body_polygon_m: REQUIRED
+  trailer_body_polygon_m: REQUIRED
+
+mass_properties:
+  tractor_mass_kg: REQUIRED
+  trailer_mass_kg: REQUIRED
+  tractor_yaw_inertia_kgm2: REQUIRED
+  trailer_yaw_inertia_kgm2: REQUIRED
+  tractor_cg_height_m: REQUIRED
+  trailer_cg_height_m: REQUIRED
+
+tires:
+  low_speed_vx_eps_mps: REQUIRED
+  tractor_front:
+    cornering_stiffness_n_per_rad: REQUIRED
+    linear_slip_angle_limit_rad: REQUIRED
+    max_drive_force_n: REQUIRED
+    max_brake_force_n: REQUIRED
+    rolling_resistance_coeff: REQUIRED
+  tractor_drive_group:
+    cornering_stiffness_n_per_rad: REQUIRED
+    linear_slip_angle_limit_rad: REQUIRED
+    max_drive_force_n: REQUIRED
+    max_brake_force_n: REQUIRED
+    rolling_resistance_coeff: REQUIRED
+  trailer_axle_group:
+    cornering_stiffness_n_per_rad: REQUIRED
+    linear_slip_angle_limit_rad: REQUIRED
+    max_drive_force_n: REQUIRED
+    max_brake_force_n: REQUIRED
+    rolling_resistance_coeff: REQUIRED
+
+actuators:
+  steering:
+    time_constant_s: REQUIRED
+    max_steer_angle_rad: REQUIRED
+    max_steer_command_rad: REQUIRED
+    max_steer_rate_radps: REQUIRED
+    steering_ratio: REQUIRED
+  longitudinal:
+    max_total_drive_force_n: REQUIRED
+    max_total_brake_force_n: REQUIRED
+    max_force_rate_nps: REQUIRED
+    brake_dist_tractor_front: REQUIRED
+    brake_dist_tractor_drive: REQUIRED
+    brake_dist_trailer_axle: REQUIRED
+
+road:
+  friction_estimate: REQUIRED
+  friction_confidence: REQUIRED
+  timestamp_sec: REQUIRED
+
+provenance:
+  source_documents: REQUIRED
+  measurement_date: REQUIRED
+  calibration_version: REQUIRED
+  uncertainty: REQUIRED
+  status: unverified                 # unverified | provisional | verified
+  allow_for_hard_constraints: false  # Only true when status == verified
