@@ -13,7 +13,11 @@ find_package(yaml-cpp REQUIRED)
 add_library(truck_dynamic_minco_core STATIC
   src/common/parameter_loader.cpp
   src/hitch/hitch_kinematics.cpp
+  src/tire/tire_model.cpp
+  src/tire/load_transfer.cpp
+  src/actuator/actuator_model.cpp
   src/vehicle_model/planar_4dof_dynamics.cpp
+  src/vehicle_model/articulated_truck_model.cpp
 )
 
 add_library(truck_dynamic_minco::core ALIAS truck_dynamic_minco_core)
@@ -86,6 +90,24 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
     tests/dynamics_eval_cli.cpp
   )
   target_link_libraries(dynamics_eval_cli
+    PRIVATE
+      truck_dynamic_minco::core
+  )
+
+  add_executable(test_tire_actuator_and_plant
+    tests/test_tire_actuator_and_plant.cpp
+  )
+  target_link_libraries(test_tire_actuator_and_plant
+    PRIVATE
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+  )
+  add_test(NAME test_tire_actuator_and_plant COMMAND test_tire_actuator_and_plant)
+
+  add_executable(truck_sim_cli
+    tests/truck_sim_cli.cpp
+  )
+  target_link_libraries(truck_sim_cli
     PRIVATE
       truck_dynamic_minco::core
   )
