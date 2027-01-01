@@ -18,6 +18,8 @@ add_library(truck_dynamic_minco_core STATIC
   src/actuator/actuator_model.cpp
   src/vehicle_model/planar_4dof_dynamics.cpp
   src/vehicle_model/articulated_truck_model.cpp
+  src/minco/single_trailer_trajectory.cpp
+  src/collision/body_collision.cpp
 )
 set_target_properties(truck_dynamic_minco_core PROPERTIES
   POSITION_INDEPENDENT_CODE ON
@@ -142,4 +144,14 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
       Catch2::Catch2WithMain
   )
   add_test(NAME test_c_api_and_replay COMMAND test_c_api_and_replay)
+
+  add_executable(test_minco_and_collision
+    tests/test_minco_and_collision.cpp
+  )
+  target_link_libraries(test_minco_and_collision
+    PRIVATE
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+  )
+  add_test(NAME test_minco_and_collision COMMAND test_minco_and_collision)
 endif()
