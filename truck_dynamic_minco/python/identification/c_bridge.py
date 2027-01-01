@@ -7,6 +7,7 @@ import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Sequence
 
 import numpy as np
 
@@ -21,6 +22,7 @@ class _TdmParameterOverrides(ctypes.Structure):
         ("tractor_yaw_inertia_kgm2", ctypes.c_double),
         ("trailer_yaw_inertia_kgm2", ctypes.c_double),
         ("steering_time_constant_s", ctypes.c_double),
+        ("trailer_mass_kg", ctypes.c_double),
     ]
 
 
@@ -41,6 +43,36 @@ class _TdmReplayOutput(ctypes.Structure):
     ]
 
 
+class _TdmCollisionSummary(ctypes.Structure):
+    _fields_ = [
+        ("verdict", ctypes.c_int),
+        ("error_code", ctypes.c_int),
+        ("tractor_obstacle_clearance_m", ctypes.c_double),
+        ("trailer_obstacle_clearance_m", ctypes.c_double),
+        ("tractor_road_clearance_m", ctypes.c_double),
+        ("trailer_road_clearance_m", ctypes.c_double),
+        ("min_overall_clearance_m", ctypes.c_double),
+        ("sweep_collision_detected", ctypes.c_int),
+    ]
+
+
+class _TdmStageASummary(ctypes.Structure):
+    _fields_ = [
+        ("verdict", ctypes.c_int),
+        ("error_code", ctypes.c_int),
+        ("attempts_used", ctypes.c_int),
+        ("num_traj_points", ctypes.c_size_t),
+        ("total_duration_sec", ctypes.c_double),
+        ("max_tire_friction_utilization", ctypes.c_double),
+        ("max_abs_lateral_accel_mps2", ctypes.c_double),
+        ("max_abs_articulation_rad", ctypes.c_double),
+        ("max_abs_steering_rate_radps", ctypes.c_double),
+        ("max_load_transfer_ratio", ctypes.c_double),
+        ("min_obstacle_clearance_m", ctypes.c_double),
+        ("min_road_clearance_m", ctypes.c_double),
+    ]
+
+
 @dataclass(frozen=True)
 class ParameterOverrides:
     tractor_front_c_alpha: float = math.nan
@@ -49,6 +81,7 @@ class ParameterOverrides:
     tractor_yaw_inertia_kgm2: float = math.nan
     trailer_yaw_inertia_kgm2: float = math.nan
     steering_time_constant_s: float = math.nan
+    trailer_mass_kg: float = math.nan
 
 
 def find_capi_library() -> Path:
@@ -69,7 +102,7 @@ def find_capi_library() -> Path:
 
 
 class CModelBridge:
-    """Zero-duplication Python wrapper calling the compiled C++17 ArticulatedTruckModel."""
+    """Zero-duplication Python wrapper calling the compiled C++17 core library."""
 
     def __init__(self, lib_path: Path | str | None = None) -> None:
         resolved = Path(lib_path) if lib_path is not None else find_capi_library()
@@ -105,6 +138,59 @@ class CModelBridge:
             ctypes.c_size_t,
         ]
         self._lib.tdm_simulate_trip.restype = ctypes.c_int
+
+        self._lib.tdm_check_trajectory_collision.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            ctypes.c_size_t,
+            c_dbl_p,
+            ctypes.c_size_t,
+            c_dbl_p,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.POINTER(_TdmCollisionSummary),
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+        ]
+        self._lib.tdm_check_trajectory_collision.restype = ctypes.c_int
+
+        self._lib.tdm_run_stage_a_plan.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            c_dbl_p,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_size_t,
+            c_dbl_p,
+            ctypes.c_size_t,
+            c_dbl_p,
+            ctypes.c_int,
+            ctypes.c_size_t,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            c_dbl_p,
+            ctypes.POINTER(_TdmStageASummary),
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+        ]
+        self._lib.tdm_run_stage_a_plan.restype = ctypes.c_int
 
     def validate_parameter_file(self, yaml_path: Path | str) -> tuple[bool, bool, str]:
         eligible = ctypes.c_int(0)
@@ -158,6 +244,7 @@ class CModelBridge:
                 overrides.tractor_yaw_inertia_kgm2,
                 overrides.trailer_yaw_inertia_kgm2,
                 overrides.steering_time_constant_s,
+                overrides.trailer_mass_kg,
             )
             ov_ptr = ctypes.byref(ov_struct)
 
@@ -207,3 +294,159 @@ class CModelBridge:
                 f"C++ tdm_simulate_trip failed (code={rc}): {err_buf.value.decode('utf-8')}"
             )
         return bufs
+
+    def check_trajectory_collision(
+        self,
+        yaml_path: Path | str,
+        *,
+        x1_m: np.ndarray,
+        y1_m: np.ndarray,
+        psi1_rad: np.ndarray,
+        psi2_rad: np.ndarray,
+        circles_xyr: Sequence[tuple[float, float, float]] = (),
+        road_xy_lr: Sequence[tuple[float, float, float, float]] = (),
+        max_corner_step_m: float = 0.10,
+        safety_margin_m: float = 0.0,
+    ) -> dict[str, float | int | bool | str]:
+        x1 = np.ascontiguousarray(x1_m, dtype=np.float64)
+        y1 = np.ascontiguousarray(y1_m, dtype=np.float64)
+        p1 = np.ascontiguousarray(psi1_rad, dtype=np.float64)
+        p2 = np.ascontiguousarray(psi2_rad, dtype=np.float64)
+        n = int(x1.size)
+
+        c_arr = (
+            np.ascontiguousarray(np.asarray(circles_xyr, dtype=np.float64).ravel())
+            if len(circles_xyr) > 0
+            else None
+        )
+        r_arr = (
+            np.ascontiguousarray(np.asarray(road_xy_lr, dtype=np.float64).ravel())
+            if len(road_xy_lr) > 0
+            else None
+        )
+
+        summary = _TdmCollisionSummary()
+        err_buf = ctypes.create_string_buffer(512)
+        c_dbl_p = ctypes.POINTER(ctypes.c_double)
+        rc = self._lib.tdm_check_trajectory_collision(
+            str(yaml_path).encode("utf-8"),
+            n,
+            x1.ctypes.data_as(c_dbl_p),
+            y1.ctypes.data_as(c_dbl_p),
+            p1.ctypes.data_as(c_dbl_p),
+            p2.ctypes.data_as(c_dbl_p),
+            len(circles_xyr),
+            c_arr.ctypes.data_as(c_dbl_p) if c_arr is not None else None,
+            len(road_xy_lr),
+            r_arr.ctypes.data_as(c_dbl_p) if r_arr is not None else None,
+            float(max_corner_step_m),
+            float(safety_margin_m),
+            ctypes.byref(summary),
+            err_buf,
+            len(err_buf),
+        )
+        if rc != 0:
+            raise RuntimeError(
+                f"tdm_check_trajectory_collision failed: {err_buf.value.decode('utf-8')}"
+            )
+        verdict_map = {0: "PASS", 1: "FAIL", 2: "UNCERTAIN"}
+        return {
+            "verdict": verdict_map.get(summary.verdict, "FAIL"),
+            "error_code": int(summary.error_code),
+            "tractor_obstacle_clearance_m": float(summary.tractor_obstacle_clearance_m),
+            "trailer_obstacle_clearance_m": float(summary.trailer_obstacle_clearance_m),
+            "tractor_road_clearance_m": float(summary.tractor_road_clearance_m),
+            "trailer_road_clearance_m": float(summary.trailer_road_clearance_m),
+            "min_overall_clearance_m": float(summary.min_overall_clearance_m),
+            "sweep_collision_detected": bool(summary.sweep_collision_detected),
+            "detail": err_buf.value.decode("utf-8"),
+        }
+
+    def run_stage_a_plan(
+        self,
+        yaml_path: Path | str,
+        *,
+        waypoints_xy: Sequence[tuple[float, float]],
+        start_yaw_rad: float,
+        end_yaw_rad: float,
+        start_speed_mps: float,
+        road_speed_limit_mps: float,
+        max_lat_accel_mps2: float = 2.5,
+        road_mu: float = 0.80,
+        circles_xyr: Sequence[tuple[float, float, float]] = (),
+        road_xy_lr: Sequence[tuple[float, float, float, float]] = (),
+        allow_provisional_prototype: bool = True,
+        max_out_points: int = 2000,
+    ) -> dict:
+        wp_arr = np.ascontiguousarray(np.asarray(waypoints_xy, dtype=np.float64).ravel())
+        c_arr = (
+            np.ascontiguousarray(np.asarray(circles_xyr, dtype=np.float64).ravel())
+            if len(circles_xyr) > 0
+            else None
+        )
+        r_arr = (
+            np.ascontiguousarray(np.asarray(road_xy_lr, dtype=np.float64).ravel())
+            if len(road_xy_lr) > 0
+            else None
+        )
+
+        keys = (
+            "time_sec",
+            "x1_m",
+            "y1_m",
+            "psi1_rad",
+            "psi2_rad",
+            "vx1_mps",
+            "vy1_mps",
+            "r1_radps",
+            "r2_radps",
+            "delta_actual_rad",
+            "delta_cmd_rad",
+            "ax_mps2",
+        )
+        bufs = {k: np.zeros(max_out_points, dtype=np.float64) for k in keys}
+        summary = _TdmStageASummary()
+        err_buf = ctypes.create_string_buffer(512)
+        c_dbl_p = ctypes.POINTER(ctypes.c_double)
+
+        rc = self._lib.tdm_run_stage_a_plan(
+            str(yaml_path).encode("utf-8"),
+            len(waypoints_xy),
+            wp_arr.ctypes.data_as(c_dbl_p),
+            float(start_yaw_rad),
+            float(end_yaw_rad),
+            float(start_speed_mps),
+            float(road_speed_limit_mps),
+            float(max_lat_accel_mps2),
+            float(road_mu),
+            len(circles_xyr),
+            c_arr.ctypes.data_as(c_dbl_p) if c_arr is not None else None,
+            len(road_xy_lr),
+            r_arr.ctypes.data_as(c_dbl_p) if r_arr is not None else None,
+            1 if allow_provisional_prototype else 0,
+            max_out_points,
+            *[bufs[k].ctypes.data_as(c_dbl_p) for k in keys],
+            ctypes.byref(summary),
+            err_buf,
+            len(err_buf),
+        )
+        if rc != 0:
+            raise RuntimeError(
+                f"tdm_run_stage_a_plan failed: {err_buf.value.decode('utf-8')}"
+            )
+        n = int(summary.num_traj_points)
+        verdict_map = {0: "PASS", 1: "FAIL", 2: "UNCERTAIN"}
+        return {
+            "verdict": verdict_map.get(summary.verdict, "FAIL"),
+            "error_code": int(summary.error_code),
+            "attempts_used": int(summary.attempts_used),
+            "total_duration_sec": float(summary.total_duration_sec),
+            "max_tire_friction_utilization": float(summary.max_tire_friction_utilization),
+            "max_abs_lateral_accel_mps2": float(summary.max_abs_lateral_accel_mps2),
+            "max_abs_articulation_rad": float(summary.max_abs_articulation_rad),
+            "max_abs_steering_rate_radps": float(summary.max_abs_steering_rate_radps),
+            "max_load_transfer_ratio": float(summary.max_load_transfer_ratio),
+            "min_obstacle_clearance_m": float(summary.min_obstacle_clearance_m),
+            "min_road_clearance_m": float(summary.min_road_clearance_m),
+            "trajectory": {k: bufs[k][:n].copy() for k in keys},
+        }

@@ -5,8 +5,11 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
+#include "truck_dynamic_minco/collision/body_collision.hpp"
 #include "truck_dynamic_minco/common/parameter_loader.hpp"
+#include "truck_dynamic_minco/feasibility/stage_a_planner.hpp"
 #include "truck_dynamic_minco/vehicle_model/articulated_truck_model.hpp"
 
 namespace {
@@ -14,6 +17,35 @@ namespace {
 void writeError(char* buf, size_t len, const std::string& msg) {
   if (!buf || len == 0) return;
   std::snprintf(buf, len, "%s", msg.c_str());
+}
+
+truck_dynamic_minco::CollisionScene buildCollisionScene(
+    size_t num_circles, const double* circles_xyr, size_t num_road_pts,
+    const double* road_xy_lr) {
+  truck_dynamic_minco::CollisionScene scene;
+  if (circles_xyr && num_circles > 0) {
+    scene.circles.reserve(num_circles);
+    for (size_t i = 0; i < num_circles; ++i) {
+      scene.circles.push_back(truck_dynamic_minco::CircleObstacle{
+          "c_" + std::to_string(i),
+          Eigen::Vector2d(circles_xyr[3 * i + 0], circles_xyr[3 * i + 1]),
+          circles_xyr[3 * i + 2]});
+    }
+  }
+  if (road_xy_lr && num_road_pts >= 2) {
+    truck_dynamic_minco::RoadCorridor road;
+    road.centerline_m.reserve(num_road_pts);
+    road.left_width_m.reserve(num_road_pts);
+    road.right_width_m.reserve(num_road_pts);
+    for (size_t i = 0; i < num_road_pts; ++i) {
+      road.centerline_m.emplace_back(road_xy_lr[4 * i + 0],
+                                     road_xy_lr[4 * i + 1]);
+      road.left_width_m.push_back(road_xy_lr[4 * i + 2]);
+      road.right_width_m.push_back(road_xy_lr[4 * i + 3]);
+    }
+    scene.road_corridor = std::move(road);
+  }
+  return scene;
 }
 
 }  // namespace
@@ -92,6 +124,19 @@ int tdm_simulate_trip(
     if (std::isfinite(overrides->steering_time_constant_s)) {
       params.actuators.steering.time_constant_s =
           overrides->steering_time_constant_s;
+    }
+    if (std::isfinite(overrides->trailer_mass_kg) &&
+        overrides->trailer_mass_kg > 0.0) {
+      const double old_m2 = params.mass_properties.trailer_mass_kg;
+      const double new_m2 = overrides->trailer_mass_kg;
+      const double delta_weight =
+          (new_m2 - old_m2) * kStandardGravityMps2;
+      params.mass_properties.trailer_mass_kg = new_m2;
+      // Distribute extra trailer payload weight consistently between trailer axle & tractor drive axle.
+      params.geometry.trailer_axle_group.static_normal_load_n +=
+          0.60 * delta_weight;
+      params.geometry.tractor_drive_axle_group.static_normal_load_n +=
+          0.40 * delta_weight;
     }
     const Status st = validateVehicleParameters(params);
     if (!st.ok()) {
@@ -172,6 +217,145 @@ int tdm_simulate_trip(
       }
     }
   }
+
+  writeError(err_buf, err_buf_len, "");
+  return 0;
+}
+
+int tdm_check_trajectory_collision(
+    const char* yaml_path, size_t num_samples, const double* x1_m,
+    const double* y1_m, const double* psi1_rad, const double* psi2_rad,
+    size_t num_circles, const double* circles_xyr, size_t num_road_pts,
+    const double* road_xy_lr, double max_corner_step_m,
+    double safety_margin_m, TdmCollisionSummary* summary, char* err_buf,
+    size_t err_buf_len) {
+  using namespace truck_dynamic_minco;
+  if (!yaml_path || !x1_m || !y1_m || !psi1_rad || !psi2_rad || !summary ||
+      num_samples == 0) {
+    writeError(err_buf, err_buf_len, "Invalid null pointer or zero samples");
+    return 1;
+  }
+  const auto param_res = loadVehicleParametersFromFile(yaml_path);
+  if (!param_res.ok()) {
+    writeError(err_buf, err_buf_len, param_res.status.message);
+    return static_cast<int>(param_res.status.code);
+  }
+
+  std::vector<GeneralizedCoordinates> qs;
+  qs.reserve(num_samples);
+  for (size_t i = 0; i < num_samples; ++i) {
+    qs.emplace_back(x1_m[i], y1_m[i], psi1_rad[i], psi2_rad[i]);
+  }
+  const CollisionScene scene = buildCollisionScene(num_circles, circles_xyr,
+                                                   num_road_pts, road_xy_lr);
+  ArticulatedCollisionChecker checker(param_res.value->geometry);
+  const auto res =
+      checker.checkTrajectory(qs, scene, max_corner_step_m, safety_margin_m);
+
+  summary->verdict = static_cast<int>(res.verdict);
+  summary->error_code = static_cast<int>(res.error_code);
+  summary->tractor_obstacle_clearance_m = res.tractor_obstacle_clearance_m;
+  summary->trailer_obstacle_clearance_m = res.trailer_obstacle_clearance_m;
+  summary->tractor_road_clearance_m = res.tractor_road_clearance_m;
+  summary->trailer_road_clearance_m = res.trailer_road_clearance_m;
+  summary->min_overall_clearance_m = res.min_overall_clearance_m;
+  summary->sweep_collision_detected = res.sweep_collision_detected ? 1 : 0;
+  writeError(err_buf, err_buf_len, res.detail);
+  return 0;
+}
+
+int tdm_run_stage_a_plan(
+    const char* yaml_path, size_t num_waypoints, const double* waypoints_xy,
+    double start_yaw_rad, double end_yaw_rad, double start_speed_mps,
+    double road_speed_limit_mps, double max_lat_accel_mps2, double road_mu,
+    size_t num_circles, const double* circles_xyr, size_t num_road_pts,
+    const double* road_xy_lr, int allow_provisional_prototype,
+    size_t max_out_points, double* out_time_sec, double* out_x1_m,
+    double* out_y1_m, double* out_psi1_rad, double* out_psi2_rad,
+    double* out_vx1_mps, double* out_vy1_mps, double* out_r1_radps,
+    double* out_r2_radps, double* out_delta_rad, double* out_dcmd_rad,
+    double* out_ax_mps2, TdmStageASummary* summary, char* err_buf,
+    size_t err_buf_len) {
+  using namespace truck_dynamic_minco;
+  if (!yaml_path || !waypoints_xy || num_waypoints < 2 || !summary) {
+    writeError(err_buf, err_buf_len, "Invalid inputs to tdm_run_stage_a_plan");
+    return 1;
+  }
+  const auto param_res = loadVehicleParametersFromFile(yaml_path);
+  if (!param_res.ok()) {
+    writeError(err_buf, err_buf_len, param_res.status.message);
+    return static_cast<int>(param_res.status.code);
+  }
+
+  std::vector<Eigen::Vector2d> wps;
+  wps.reserve(num_waypoints);
+  for (size_t i = 0; i < num_waypoints; ++i) {
+    wps.emplace_back(waypoints_xy[2 * i + 0], waypoints_xy[2 * i + 1]);
+  }
+  const CollisionScene scene = buildCollisionScene(num_circles, circles_xyr,
+                                                   num_road_pts, road_xy_lr);
+
+  ValidationInputState init;
+  init.state.q = GeneralizedCoordinates(wps.front().x(), wps.front().y(),
+                                        start_yaw_rad, start_yaw_rad);
+  init.state.qdot = GeneralizedVelocity(
+      start_speed_mps * std::cos(start_yaw_rad),
+      start_speed_mps * std::sin(start_yaw_rad), 0.0, 0.0);
+  init.state.steering_actual_rad = 0.0;
+  init.state.longitudinal_force_actual_n = 2700.0;
+  init.tractor_pose_quality = SignalQuality::kMeasured;
+  init.trailer_yaw_quality = SignalQuality::kMeasured;
+  init.steering_quality = SignalQuality::kMeasured;
+
+  StageAPlanConfig cfg;
+  cfg.speed_config.road_speed_limit_mps = road_speed_limit_mps;
+  cfg.speed_config.start_speed_mps = start_speed_mps;
+  cfg.speed_config.max_lateral_accel_mps2 = max_lat_accel_mps2;
+  cfg.speed_config.road_friction_mu_override = road_mu;
+  cfg.validation_config.road_friction_mu_override = road_mu;
+  cfg.validation_config.road_friction_confidence_override = 0.90;
+  cfg.validation_config.allow_provisional_prototype_pass =
+      (allow_provisional_prototype != 0);
+
+  StageAPlanner planner(*param_res.value);
+  const StageAPlanResult res =
+      planner.plan(wps, start_yaw_rad, end_yaw_rad, init, scene, cfg);
+
+  const auto& traj = res.feasibility_report.closed_loop_trajectory;
+  const size_t n_copy = std::min(max_out_points, traj.size());
+  for (size_t i = 0; i < n_copy; ++i) {
+    if (out_time_sec) out_time_sec[i] = traj[i].time_from_start_sec;
+    if (out_x1_m) out_x1_m[i] = traj[i].x_tractor_cg_m;
+    if (out_y1_m) out_y1_m[i] = traj[i].y_tractor_cg_m;
+    if (out_psi1_rad) out_psi1_rad[i] = traj[i].yaw_tractor_rad;
+    if (out_psi2_rad) out_psi2_rad[i] = traj[i].yaw_trailer_rad;
+    if (out_vx1_mps) out_vx1_mps[i] = traj[i].vx_tractor_mps;
+    if (out_vy1_mps) out_vy1_mps[i] = traj[i].vy_tractor_mps;
+    if (out_r1_radps) out_r1_radps[i] = traj[i].yaw_rate_tractor_radps;
+    if (out_r2_radps) out_r2_radps[i] = traj[i].yaw_rate_trailer_radps;
+    if (out_delta_rad) out_delta_rad[i] = traj[i].steering_actual_rad;
+    if (out_dcmd_rad) out_dcmd_rad[i] = traj[i].steering_command_rad;
+    if (out_ax_mps2) out_ax_mps2[i] = traj[i].ax_longitudinal_mps2;
+  }
+
+  summary->verdict = static_cast<int>(res.verdict);
+  summary->error_code = static_cast<int>(res.error_code);
+  summary->attempts_used = res.attempts_used;
+  summary->num_traj_points = n_copy;
+  summary->total_duration_sec = res.speed_profile.total_duration_sec;
+  summary->max_tire_friction_utilization =
+      res.feasibility_report.summary.max_tire_friction_utilization;
+  summary->max_abs_lateral_accel_mps2 =
+      res.feasibility_report.summary.max_abs_lateral_accel_mps2;
+  summary->max_abs_articulation_rad =
+      res.feasibility_report.summary.max_abs_articulation_rad;
+  summary->max_abs_steering_rate_radps =
+      res.feasibility_report.summary.max_abs_steering_rate_radps;
+  summary->max_load_transfer_ratio =
+      res.feasibility_report.summary.max_load_transfer_ratio;
+  summary->min_obstacle_clearance_m =
+      res.feasibility_report.summary.min_obstacle_clearance_m;
+  summary->min_road_clearance_m = res.feasibility_report.min_road_clearance_m;
 
   writeError(err_buf, err_buf_len, "");
   return 0;

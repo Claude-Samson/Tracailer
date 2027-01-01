@@ -124,6 +124,7 @@ TEST_CASE("C-ABI rejects non-monotonic timestamps and invalid parameter override
       std::numeric_limits<double>::quiet_NaN(),
       std::numeric_limits<double>::quiet_NaN(),
       std::numeric_limits<double>::quiet_NaN(),
+      std::numeric_limits<double>::quiet_NaN(),
   };
   REQUIRE(tdm_simulate_trip(yaml.c_str(), 1, 1, 1, &bad_ov, q0, qdot0, 0.0, 0.0,
                             3, t_ok, d_cmd, fx_cmd, mu, 0.005, &out, err,
