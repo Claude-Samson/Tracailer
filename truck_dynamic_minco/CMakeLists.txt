@@ -20,6 +20,9 @@ add_library(truck_dynamic_minco_core STATIC
   src/vehicle_model/articulated_truck_model.cpp
   src/minco/single_trailer_trajectory.cpp
   src/collision/body_collision.cpp
+  src/speed_optimizer/speed_profile_optimizer.cpp
+  src/feasibility/dynamic_feasibility_validator.cpp
+  src/feasibility/stage_a_planner.cpp
 )
 set_target_properties(truck_dynamic_minco_core PROPERTIES
   POSITION_INDEPENDENT_CODE ON
@@ -154,4 +157,14 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
       Catch2::Catch2WithMain
   )
   add_test(NAME test_minco_and_collision COMMAND test_minco_and_collision)
+
+  add_executable(test_stage_a_feasibility
+    tests/test_stage_a_feasibility.cpp
+  )
+  target_link_libraries(test_stage_a_feasibility
+    PRIVATE
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+  )
+  add_test(NAME test_stage_a_feasibility COMMAND test_stage_a_feasibility)
 endif()
