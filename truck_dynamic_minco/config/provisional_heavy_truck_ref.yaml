@@ -1,0 +1,125 @@
+# PROVISIONAL Development & Unit-Test Reference Parameter Set
+# WARNING: This file is explicitly marked status=provisional and
+# allow_for_hard_constraints=false. It MUST NOT be used for real-vehicle
+# safety claims or G0/G1 PASS sign-off until replaced by OEM/CAD/weighed
+# and field-identified parameters.
+
+schema_version: 1
+vehicle_id: provisional_6x4_semi_ref
+parameter_set_id: provisional_ref_v0_1
+valid_from: "2026-12-30"
+source_revision: "provisional-dev-baseline"
+payload_condition: provisional_loaded_ref
+
+geometry:
+  # Tractor CG is 1.55 m behind front steer axle and 2.35 m ahead of tandem drive axle group center
+  # (wheelbase = 3.90 m). Fifth wheel sits 0.35 m ahead of drive axle center -> l_h = 2.00 m.
+  tractor_cg_to_hitch_m: 2.00
+  # Trailer CG is 5.40 m behind fifth wheel; tri-axle group center is 3.60 m behind trailer CG.
+  trailer_cg_to_hitch_m: 5.40
+  tractor_wheelbase_m: 3.90
+  tractor_front_axle_x_m: 1.55
+  tractor_drive_axle_x_m: -2.35
+  trailer_axle_group_x_m: -3.60
+  tractor_width_m: 2.55
+  tractor_front_overhang_m: 1.45
+  tractor_rear_overhang_m: 1.95
+  trailer_length_m: 13.00
+  trailer_width_m: 2.55
+
+  tractor_front_axle:
+    name: tractor_front
+    x_in_body_m: 1.55
+    y_in_body_m: 0.0
+    track_width_m: 2.04
+    tire_radius_m: 0.52
+    static_normal_load_n: 63743.225    # ~6.5 t
+
+  tractor_drive_axle_group:
+    name: tractor_drive_group
+    x_in_body_m: -2.35
+    y_in_body_m: 0.0
+    track_width_m: 1.86
+    tire_radius_m: 0.52
+    static_normal_load_n: 171616.375   # ~17.5 t (tandem)
+
+  trailer_axle_group:
+    name: trailer_axle_group
+    x_in_body_m: -3.60
+    y_in_body_m: 0.0
+    track_width_m: 2.04
+    tire_radius_m: 0.52
+    static_normal_load_n: 215746.300   # ~22.0 t (tri-axle)
+
+  # Tractor CG-referenced outer rectangle (CCW): x in [-4.30, +3.00] (7.30 m), y in [-1.275, +1.275]
+  tractor_body_polygon_m:
+    - [-4.30, -1.275]
+    - [3.00, -1.275]
+    - [3.00, 1.275]
+    - [-4.30, 1.275]
+
+  # Trailer CG-referenced outer rectangle (CCW): x in [-6.10, +6.90] (13.00 m), y in [-1.275, +1.275]
+  trailer_body_polygon_m:
+    - [-6.10, -1.275]
+    - [6.90, -1.275]
+    - [6.90, 1.275]
+    - [-6.10, 1.275]
+
+mass_properties:
+  # Total mass = 46,000 kg -> weight = 451,105.9 N (consistent with sum of static axle loads above)
+  tractor_mass_kg: 9200.0
+  trailer_mass_kg: 36800.0
+  tractor_yaw_inertia_kgm2: 34000.0
+  trailer_yaw_inertia_kgm2: 460000.0
+  tractor_cg_height_m: 1.05
+  trailer_cg_height_m: 1.95
+
+tires:
+  low_speed_vx_eps_mps: 0.5
+  tractor_front:
+    cornering_stiffness_n_per_rad: 220000.0
+    linear_slip_angle_limit_rad: 0.087266  # ~5 deg
+    max_drive_force_n: 0.0
+    max_brake_force_n: 45000.0
+    rolling_resistance_coeff: 0.006
+  tractor_drive_group:
+    cornering_stiffness_n_per_rad: 520000.0
+    linear_slip_angle_limit_rad: 0.087266
+    max_drive_force_n: 95000.0
+    max_brake_force_n: 120000.0
+    rolling_resistance_coeff: 0.006
+  trailer_axle_group:
+    cornering_stiffness_n_per_rad: 640000.0
+    linear_slip_angle_limit_rad: 0.087266
+    max_drive_force_n: 0.0
+    max_brake_force_n: 155000.0
+    rolling_resistance_coeff: 0.006
+
+actuators:
+  steering:
+    time_constant_s: 0.12
+    max_steer_angle_rad: 0.55
+    max_steer_command_rad: 0.55
+    max_steer_rate_radps: 0.45
+    steering_ratio: 22.0
+  longitudinal:
+    max_total_drive_force_n: 95000.0
+    max_total_brake_force_n: 280000.0
+    max_force_rate_nps: 180000.0
+    brake_dist_tractor_front: 0.16
+    brake_dist_tractor_drive: 0.38
+    brake_dist_trailer_axle: 0.46
+
+road:
+  friction_estimate: 0.80
+  friction_confidence: 0.50
+  timestamp_sec: 0.0
+
+provenance:
+  source_documents:
+    - "PROVISIONAL engineering development reference (not OEM/field measured)"
+  measurement_date: "2026-12-30"
+  calibration_version: "provisional-0.1"
+  uncertainty: "PROVISIONAL +/-25% nominal placeholder for unit/integration testing only"
+  status: provisional
+  allow_for_hard_constraints: false

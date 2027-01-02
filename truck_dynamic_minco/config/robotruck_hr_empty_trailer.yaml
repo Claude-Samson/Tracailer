@@ -1,0 +1,147 @@
+# Real-Vehicle Parameter Set (v1) — Robotruck 6x4 Electric Tractor + Empty 13m Semitrailer
+#
+# PROVENANCE & GOVERNANCE NOTICE (ADR-006):
+# - Geometry, tractor curb mass (9300 kg), CG-to-rear-axle (2.2695 m), steer ratio (24.5),
+#   and tire radius (0.5 m) are taken directly from the production vehicle configuration:
+#     /data/datasets/base_update/truck_e2e/conf/mlp/common/vehicle_param.yaml
+# - Steering actuator first-order lag (tau=0.15 s; pure delay ~0.12 s noted) is identified
+#   from real autonomous-driving logs in HR/truck/raw/truck_20261204/.
+# - Because CAN veh_weight_kg reports sentinel 65530.0 (invalid) and axle-scale weighing
+#   records for the empty 13m semitrailer (estimated 7500 kg tare) have not yet been
+#   ingested, this file MUST remain `status: provisional` and
+#   `allow_for_hard_constraints: false` until weigh-scale & high-speed ODD data are closed.
+
+schema_version: 1
+vehicle_id: "robotruck_hr_electric_6x4_empty_13m"
+parameter_set_id: "robotruck-hr-empty-trailer-v1-20261214"
+valid_from: "2026-12-04"
+source_revision: "truck_e2e_vehicle_param_yaml+HR_truck_20261204_20261214"
+payload_condition: "empty_trailer_unloaded"
+
+geometry:
+  # Tractor rear/drive axle is at x = -2.2695 m relative to tractor CG (OEM rear_axle_to_cg).
+  # Fifth wheel is 0.326 m forward of tractor rear axle (hitch_to_rear_axle = -0.326 m),
+  # so fifth wheel lies at x = -2.2695 + 0.326 = -1.9435 m in tractor CG frame => l_h = 1.9435 m.
+  tractor_cg_to_hitch_m: 1.9435
+  # Empty 13m 3-axle semitrailer: kingpin-to-axle-group = 8.095 m.
+  # Rear heavy bogie places empty trailer CG at l_t = 5.450 m behind kingpin,
+  # leaving trailer axle group at x = -(8.095 - 5.450) = -2.645 m in trailer CG frame.
+  trailer_cg_to_hitch_m: 5.450
+  tractor_wheelbase_m: 4.475
+  tractor_front_axle_x_m: 2.2055       # -2.2695 + 4.475 = +2.2055 m
+  tractor_drive_axle_x_m: -2.2695
+  trailer_axle_group_x_m: -2.645
+  tractor_width_m: 3.056               # OEM vehicle_width (conservative outer width incl. mirrors)
+  tractor_front_overhang_m: 1.521
+  tractor_rear_overhang_m: 1.504       # 1.521 + 4.475 + 1.504 = 7.500 m exact
+  trailer_length_m: 13.000             # 1.355 + 8.095 + 3.550 = 13.000 m exact
+  trailer_width_m: 2.550
+
+  tractor_front_axle:
+    name: tractor_front
+    x_in_body_m: 2.2055
+    y_in_body_m: 0.0
+    track_width_m: 2.04
+    tire_radius_m: 0.500
+    # Static vertical load balance for m1=9300 kg + m2=7500 kg:
+    # Fz_hitch = 7500*g*(2.645/8.095) = 24032.00 N
+    # Fz0_front = (9300*g*2.2695 + Fz_hitch*0.326) / 4.475 = 48003.80 N
+    static_normal_load_n: 48003.80
+
+  tractor_drive_axle_group:
+    name: tractor_drive_group
+    x_in_body_m: -2.2695
+    y_in_body_m: 0.0
+    track_width_m: 1.86
+    tire_radius_m: 0.500
+    # Fz0_drive = 9300*g + Fz_hitch - Fz0_front = 67230.05 N
+    static_normal_load_n: 67230.05
+
+  trailer_axle_group:
+    name: trailer_axle_group
+    x_in_body_m: -2.645
+    y_in_body_m: 0.0
+    track_width_m: 1.86
+    tire_radius_m: 0.500
+    # Fz0_trailer = 7500*g*(5.450/8.095) = 49517.87 N
+    # Sum = 48003.80 + 67230.05 + 49517.87 = 164751.72 N == 16800 * 9.80665
+    static_normal_load_n: 49517.87
+
+  # Tractor outer body polygon (CCW, in tractor CG frame):
+  # x in [-2.2695 - 1.504, 2.2055 + 1.521] = [-3.7735, +3.7265] (length 7.500 m)
+  # y in [-1.528, +1.528] (width 3.056 m)
+  tractor_body_polygon_m:
+    - [3.7265, -1.528]
+    - [3.7265, 1.528]
+    - [-3.7735, 1.528]
+    - [-3.7735, -1.528]
+
+  # Semitrailer outer body polygon (CCW, in trailer CG frame):
+  # x in [-(2.645 + 3.550), 5.450 + 1.355] = [-6.195, +6.805] (length 13.000 m)
+  # y in [-1.275, +1.275] (width 2.550 m)
+  trailer_body_polygon_m:
+    - [6.805, -1.275]
+    - [6.805, 1.275]
+    - [-6.195, 1.275]
+    - [-6.195, -1.275]
+
+mass_properties:
+  tractor_mass_kg: 9300.0              # OEM empty_mass_kg from vehicle_param.yaml
+  trailer_mass_kg: 7500.0              # Nominal empty 13m 3-axle flatbed/skeleton tare (unweighed)
+  tractor_yaw_inertia_kgm2: 32000.0    # Initial estimate prior to HR/truck identification
+  trailer_yaw_inertia_kgm2: 95000.0    # Initial estimate for empty 13m semitrailer
+  tractor_cg_height_m: 1.10            # Estimated electric tractor CG height (unmeasured)
+  trailer_cg_height_m: 1.15            # Estimated empty flatbed/skeleton CG height (unmeasured)
+
+tires:
+  low_speed_vx_eps_mps: 0.50
+  tractor_front:
+    # Nominal initial cornering stiffness for ~48 kN front axle load (~6-8 N/deg/kN -> ~3.5-4.5e5 N/rad)
+    cornering_stiffness_n_per_rad: 260000.0
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 0.0
+    max_brake_force_n: 36000.0
+    rolling_resistance_coeff: 0.006
+  tractor_drive_group:
+    cornering_stiffness_n_per_rad: 420000.0
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 55000.0
+    max_brake_force_n: 54000.0
+    rolling_resistance_coeff: 0.006
+  trailer_axle_group:
+    cornering_stiffness_n_per_rad: 360000.0
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 0.0
+    max_brake_force_n: 42000.0
+    rolling_resistance_coeff: 0.006
+
+actuators:
+  steering:
+    time_constant_s: 0.15              # Identified on HR/truck_20261204 AD mode (dead_time ~0.12s)
+    max_steer_angle_rad: 0.712         # OEM 1000 deg / 24.5 = 40.82 deg
+    max_steer_command_rad: 0.712
+    max_steer_rate_radps: 0.45
+    steering_ratio: 24.5               # OEM steer_ratio from vehicle_param.yaml
+  longitudinal:
+    max_total_drive_force_n: 55000.0
+    max_total_brake_force_n: 115000.0
+    max_force_rate_nps: 45000.0
+    brake_dist_tractor_front: 0.28
+    brake_dist_tractor_drive: 0.42
+    brake_dist_trailer_axle: 0.30
+
+road:
+  friction_estimate: 0.75              # Nominal dry yard/asphalt estimate (unmeasured by tribometer)
+  friction_confidence: 0.50
+  timestamp_sec: 1797219000.0
+
+provenance:
+  source_documents:
+    - "/data/datasets/base_update/truck_e2e/conf/mlp/common/vehicle_param.yaml"
+    - "/data/datasets/AD_Datasets/HR/truck/raw/truck_20261204"
+    - "/data/datasets/AD_Datasets/HR/truck/raw/truck_20261214"
+  measurement_date: "2026-12-14"
+  calibration_version: "robotruck-hr-empty-v1-provisional"
+  uncertainty: "Geometry/tractor curb mass/steer ratio from OEM vehicle_param.yaml; steering tau identified on 20261204 AD logs; empty trailer tare mass (7500 kg +/- 15%), CG heights, and yaw inertias are unweighed estimates; real data ODD <= 37 km/h"
+  status: provisional
+  allow_for_hard_constraints: false

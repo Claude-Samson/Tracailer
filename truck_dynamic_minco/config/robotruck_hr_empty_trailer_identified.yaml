@@ -1,0 +1,115 @@
+schema_version: 1
+vehicle_id: robotruck_hr_electric_6x4_empty_13m
+parameter_set_id: robotruck-hr-empty-trailer-identified-v1-20261214
+valid_from: '2026-12-04'
+source_revision: truck_e2e_vehicle_param_yaml+HR_truck_20261204_20261214
+payload_condition: empty_trailer_unloaded
+geometry:
+  tractor_cg_to_hitch_m: 1.9435
+  trailer_cg_to_hitch_m: 5.45
+  tractor_wheelbase_m: 4.475
+  tractor_front_axle_x_m: 2.2055
+  tractor_drive_axle_x_m: -2.2695
+  trailer_axle_group_x_m: -2.645
+  tractor_width_m: 3.056
+  tractor_front_overhang_m: 1.521
+  tractor_rear_overhang_m: 1.504
+  trailer_length_m: 13.0
+  trailer_width_m: 2.55
+  tractor_front_axle:
+    name: tractor_front
+    x_in_body_m: 2.2055
+    y_in_body_m: 0.0
+    track_width_m: 2.04
+    tire_radius_m: 0.5
+    static_normal_load_n: 48003.8
+  tractor_drive_axle_group:
+    name: tractor_drive_group
+    x_in_body_m: -2.2695
+    y_in_body_m: 0.0
+    track_width_m: 1.86
+    tire_radius_m: 0.5
+    static_normal_load_n: 67230.05
+  trailer_axle_group:
+    name: trailer_axle_group
+    x_in_body_m: -2.645
+    y_in_body_m: 0.0
+    track_width_m: 1.86
+    tire_radius_m: 0.5
+    static_normal_load_n: 49517.87
+  tractor_body_polygon_m:
+  - - 3.7265
+    - -1.528
+  - - 3.7265
+    - 1.528
+  - - -3.7735
+    - 1.528
+  - - -3.7735
+    - -1.528
+  trailer_body_polygon_m:
+  - - 6.805
+    - -1.275
+  - - 6.805
+    - 1.275
+  - - -6.195
+    - 1.275
+  - - -6.195
+    - -1.275
+mass_properties:
+  tractor_mass_kg: 9300.0
+  trailer_mass_kg: 7500.0
+  tractor_yaw_inertia_kgm2: 32000.0
+  trailer_yaw_inertia_kgm2: 95000.0
+  tractor_cg_height_m: 1.1
+  trailer_cg_height_m: 1.15
+tires:
+  low_speed_vx_eps_mps: 0.5
+  tractor_front:
+    cornering_stiffness_n_per_rad: 333489.4
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 0.0
+    max_brake_force_n: 36000.0
+    rolling_resistance_coeff: 0.006
+  tractor_drive_group:
+    cornering_stiffness_n_per_rad: 268920.2
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 55000.0
+    max_brake_force_n: 54000.0
+    rolling_resistance_coeff: 0.006
+  trailer_axle_group:
+    cornering_stiffness_n_per_rad: 594214.4
+    linear_slip_angle_limit_rad: 0.0873
+    max_drive_force_n: 0.0
+    max_brake_force_n: 42000.0
+    rolling_resistance_coeff: 0.006
+actuators:
+  steering:
+    time_constant_s: 0.12
+    max_steer_angle_rad: 0.712
+    max_steer_command_rad: 0.712
+    max_steer_rate_radps: 0.45
+    steering_ratio: 27.992
+  longitudinal:
+    max_total_drive_force_n: 55000.0
+    max_total_brake_force_n: 115000.0
+    max_force_rate_nps: 45000.0
+    brake_dist_tractor_front: 0.28
+    brake_dist_tractor_drive: 0.42
+    brake_dist_trailer_axle: 0.3
+road:
+  friction_estimate: 0.75
+  friction_confidence: 0.5
+  timestamp_sec: 1797219000.0
+provenance:
+  source_documents:
+  - /data/datasets/base_update/truck_e2e/conf/mlp/common/vehicle_param.yaml
+  - /data/datasets/AD_Datasets/HR/truck/raw/truck_20261204
+  - /data/datasets/AD_Datasets/HR/truck/raw/truck_20261214
+  measurement_date: '2026-12-14'
+  calibration_version: robotruck-hr-empty-v1-identified-provisional
+  uncertainty: Identified on HR/truck_20261204 (steering tau=0.120s, dead_time=0.14s)
+    and HR/truck_20261214 empty-trailer train slices (effective_steer_ratio=27.99,
+    steer_zero_bias=-2.52deg, ODD <= 37 km/h); empty trailer tare mass (7500 kg) &
+    yaw inertias unweighed -> remains provisional
+  status: provisional
+  allow_for_hard_constraints: false
