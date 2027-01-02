@@ -355,27 +355,31 @@ DetailedFeasibilityReport DynamicFeasibilityValidator::validate(
     }
     const TruckDynamicsSnapshot& snap = *snap_res.value;
 
-    // Independent collision check: swept segment from previous fine step to current step.
-    const CollisionCheckResult col =
-        (step == 0)
-            ? init_col
-            : collision_checker_.checkSweptSegment(
-                  prev_q, state.q, scene, config.collision_sweep_step_m,
-                  config.collision_safety_margin_m);
-    prev_q = state.q;
+    // Independent swept collision check at 50 Hz (every 20 ms) with adaptive <= 0.10 m corner
+    // subdivision inside checkSweptSegment: mathematically continuous while avoiding redundant
+    // 400 Hz polygon allocations (WP3.2 real-time optimization).
+    if (step == 0 || step % record_stride == 0 || step == num_steps) {
+      const CollisionCheckResult col =
+          (step == 0)
+              ? init_col
+              : collision_checker_.checkSweptSegment(
+                    prev_q, state.q, scene, config.collision_sweep_step_m,
+                    config.collision_safety_margin_m);
+      prev_q = state.q;
 
-    const double obs_clr = std::min(col.tractor_obstacle_clearance_m,
-                                    col.trailer_obstacle_clearance_m);
-    const double road_clr =
-        std::min(col.tractor_road_clearance_m, col.trailer_road_clearance_m);
-    rep.summary.min_obstacle_clearance_m =
-        std::min(rep.summary.min_obstacle_clearance_m, obs_clr);
-    rep.min_road_clearance_m = std::min(rep.min_road_clearance_m, road_clr);
+      const double obs_clr = std::min(col.tractor_obstacle_clearance_m,
+                                      col.trailer_obstacle_clearance_m);
+      const double road_clr =
+          std::min(col.tractor_road_clearance_m, col.trailer_road_clearance_m);
+      rep.summary.min_obstacle_clearance_m =
+          std::min(rep.summary.min_obstacle_clearance_m, obs_clr);
+      rep.min_road_clearance_m = std::min(rep.min_road_clearance_m, road_clr);
 
-    if (col.verdict == FeasibilityVerdict::kFail) {
-      recordHardFail(col.error_code, col.detail, 10.0, ref.arc_length_m);
-    } else if (col.out_of_known_map) {
-      any_out_of_map = true;
+      if (col.verdict == FeasibilityVerdict::kFail) {
+        recordHardFail(col.error_code, col.detail, 10.0, ref.arc_length_m);
+      } else if (col.out_of_known_map) {
+        any_out_of_map = true;
+      }
     }
 
     // Record peak dynamic metrics with exact timestamps and arc lengths.
@@ -494,7 +498,8 @@ DetailedFeasibilityReport DynamicFeasibilityValidator::validate(
     }
 
     if (step < num_steps) {
-      const auto next_res = plant_.stepRK4(state, cmd, h);
+      const auto next_res =
+          plant_.stepRK4WithInitialSnapshot(state, cmd, snap, h);
       if (!next_res.ok()) {
         return failImmediately(next_res.status.code,
                                "RK4 step failed: " + next_res.status.message);

@@ -38,6 +38,31 @@ target_link_libraries(truck_dynamic_minco_capi
     truck_dynamic_minco::core
 )
 
+add_library(truck_dynamic_minco_gaea_adapter STATIC
+  src/adapters/gaea_adapter.cpp
+)
+target_link_libraries(truck_dynamic_minco_gaea_adapter
+  PUBLIC
+    truck_dynamic_minco::core
+)
+target_compile_options(truck_dynamic_minco_gaea_adapter
+  PRIVATE
+    -Wall -Wextra -Wpedantic -Werror=return-type
+)
+
+add_executable(benchmark_stage_a_realtime
+  benchmarks/benchmark_stage_a_realtime.cpp
+)
+target_link_libraries(benchmark_stage_a_realtime
+  PRIVATE
+    truck_dynamic_minco_gaea_adapter
+    truck_dynamic_minco::core
+)
+target_compile_options(benchmark_stage_a_realtime
+  PRIVATE
+    -Wall -Wextra -Wpedantic -Werror=return-type
+)
+
 add_executable(replay_eval_cli
   tools/replay_eval_cli.cpp
 )
@@ -167,4 +192,20 @@ if(TRUCK_DYNAMIC_MINCO_BUILD_TESTS)
       Catch2::Catch2WithMain
   )
   add_test(NAME test_stage_a_feasibility COMMAND test_stage_a_feasibility)
+
+  add_executable(test_gaea_adapter_p3
+    tests/test_gaea_adapter_p3.cpp
+  )
+  target_link_libraries(test_gaea_adapter_p3
+    PRIVATE
+      truck_dynamic_minco_gaea_adapter
+      truck_dynamic_minco::core
+      Catch2::Catch2WithMain
+      pthread
+  )
+  target_compile_options(test_gaea_adapter_p3
+    PRIVATE
+      -Wall -Wextra -Wpedantic -Werror=return-type
+  )
+  add_test(NAME test_gaea_adapter_p3 COMMAND test_gaea_adapter_p3)
 endif()

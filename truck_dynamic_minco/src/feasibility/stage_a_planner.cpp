@@ -1,6 +1,7 @@
 #include "truck_dynamic_minco/feasibility/stage_a_planner.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace truck_dynamic_minco {
@@ -15,7 +16,36 @@ StageAPlanResult StageAPlanner::plan(
     const std::vector<Eigen::Vector2d>& waypoints_m, double start_yaw_rad,
     double end_yaw_rad, const ValidationInputState& initial_input,
     const CollisionScene& scene, const StageAPlanConfig& config) const {
+  const auto t_start = std::chrono::steady_clock::now();
+  const auto elapsedMs = [&t_start]() -> double {
+    return std::chrono::duration<double, std::milli>(
+               std::chrono::steady_clock::now() - t_start)
+        .count();
+  };
+  const auto budgetExceeded = [&config, &elapsedMs]() -> bool {
+    return config.max_compute_time_ms > 0.0 &&
+           elapsedMs() > config.max_compute_time_ms;
+  };
+
   StageAPlanResult out;
+  const auto failTimeout = [&out, &elapsedMs, &config]() -> StageAPlanResult {
+    out.verdict = FeasibilityVerdict::kFail;
+    out.error_code = ErrorCode::kSolverTimeout;
+    out.elapsed_ms = elapsedMs();
+    out.speed_profile = SpeedProfileResult{};
+    out.feasibility_report = DetailedFeasibilityReport{};
+    out.feasibility_report.summary.verdict = FeasibilityVerdict::kFail;
+    out.feasibility_report.summary.failure_code = ErrorCode::kSolverTimeout;
+    out.feasibility_report.summary.violated_constraints.push_back(
+        "StageAPlanner exceeded compute budget (" +
+        std::to_string(out.elapsed_ms) + " ms > " +
+        std::to_string(config.max_compute_time_ms) + " ms)");
+    return out;
+  };
+
+  if (budgetExceeded()) {
+    return failTimeout();
+  }
 
   // 1. Fit 2D quintic MINCO reference path and propagate unclipped single-trailer geometry.
   const auto path_poly_res = SingleTrailerPathBuilder::fitQuintic2DPath(
@@ -23,6 +53,7 @@ StageAPlanResult StageAPlanner::plan(
   if (!path_poly_res.ok()) {
     out.verdict = FeasibilityVerdict::kFail;
     out.error_code = path_poly_res.status.code;
+    out.elapsed_ms = elapsedMs();
     return out;
   }
 
@@ -32,9 +63,14 @@ StageAPlanResult StageAPlanner::plan(
   if (!geo_res.ok()) {
     out.verdict = FeasibilityVerdict::kFail;
     out.error_code = geo_res.status.code;
+    out.elapsed_ms = elapsedMs();
     return out;
   }
   out.geometric_path = *geo_res.value;
+
+  if (budgetExceeded()) {
+    return failTimeout();
+  }
 
   // 2. Geometric full-body + swept collision pre-check (do not slow down into a wall).
   std::vector<GeneralizedCoordinates> q_seed;
@@ -70,6 +106,9 @@ StageAPlanResult StageAPlanner::plan(
   double friction_scale = 1.0;
 
   for (int attempt = 1; attempt <= max_attempts; ++attempt) {
+    if (budgetExceeded()) {
+      return failTimeout();
+    }
     out.attempts_used = attempt;
     out.applied_global_speed_scale = global_scale;
 
@@ -101,9 +140,13 @@ StageAPlanResult StageAPlanner::plan(
 
     const auto val_rep = validator_.validate(
         out.speed_profile, initial_input, scene, config.validation_config);
+    if (budgetExceeded()) {
+      return failTimeout();
+    }
     out.feasibility_report = val_rep;
     out.verdict = val_rep.summary.verdict;
     out.error_code = val_rep.summary.failure_code;
+    out.elapsed_ms = elapsedMs();
 
     // Stop immediately on PASS or UNCERTAIN (governance/data issue cannot be fixed by slowing down).
     if (out.verdict == FeasibilityVerdict::kPass ||

@@ -15,6 +15,7 @@ struct StageAPlanConfig {
   int max_speed_fallback_attempts{5};
   double fallback_speed_reduction_factor{0.80};
   double fallback_local_window_half_m{25.0};
+  double max_compute_time_ms{0.0};  // <= 0 disables wall-clock budget cutoff
 
   SpeedProfileConfig speed_config{};
   FeasibilityValidationConfig validation_config{};
@@ -25,6 +26,7 @@ struct StageAPlanResult {
   ErrorCode error_code{ErrorCode::kOk};
   int attempts_used{0};
   double applied_global_speed_scale{1.0};
+  double elapsed_ms{0.0};
 
   std::vector<GeometricPathSample> geometric_path{};
   SpeedProfileResult speed_profile{};

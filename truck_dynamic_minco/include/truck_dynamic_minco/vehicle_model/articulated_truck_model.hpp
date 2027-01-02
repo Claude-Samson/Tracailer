@@ -110,7 +110,18 @@ class ArticulatedTruckModel {
                                      const TruckControlCommand& cmd,
                                      double dt_s) const noexcept;
 
+  // Exact RK4 step reusing a pre-evaluated k1 snapshot at `state` (avoids duplicate k1 eval).
+  Result<ExtendedTruckState> stepRK4WithInitialSnapshot(
+      const ExtendedTruckState& state, const TruckControlCommand& cmd,
+      const TruckDynamicsSnapshot& k1_snap, double dt_s) const noexcept;
+
  private:
+  // Allocation-free derivative kernel for RK4 intermediate stages k2, k3, k4 (WP3.2).
+  Status evaluateDerivativesOnly(const ExtendedTruckState& state,
+                                 const TruckControlCommand& cmd,
+                                 GeneralizedAcceleration* out_qddot,
+                                 double* out_steer_rate) const noexcept;
+
   VehicleParameters params_;
   TruckModelOptions options_;
   Planar4DofDynamics dynamics_;
